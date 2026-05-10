@@ -1,0 +1,9 @@
+timestamp=1714720000
+token=test-token-123
+signature=REPLACE_WITH_VALID_SIGNATURE_IF_MAILGUN_VERIFICATION_ENABLED
+sender=External Sender <sender@example.com>
+recipient=test-agent@emailgpt.io
+subject=Test Subject
+body-plain=Hello from Mailgun replay pack. Please summarize this message.
+body-html=<p>Hello from <strong>Mailgun</strong> replay pack. Please summarize this message.</p>
+message-headers=[["Message-Id","<mg-test-1@example.com>"],["In-Reply-To","<thread-root@example.com>"]]

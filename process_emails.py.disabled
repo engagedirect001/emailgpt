@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""
+Process EmailGPT inbox and send AI-powered responses
+"""
+
+import imaplib
+import smtplib
+import email
+from email.header import decode_header
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+import json
+import os
+import re
+from datetime import datetime
+
+EMAIL = "request@emailgpt.io"
+APP_PASSWORD = "wcraxonhekkukxpy"
+PROCESSED_FILE = "/root/emailgpt-openclaw/processed_emails.json"
+LOG_FILE = "/root/emailgpt-openclaw/email_interactions.json"
+
+# Skip these senders
+SKIP_SENDERS = [
+    "corrlinks",
+    "noreply",
+    "no-reply", 
+    "mailer-daemon",
+    "postmaster",
+    "anand@hunamakia.com",  # Owner - skip test emails
+    "anand.karasi"
+]
+
+def load_processed():
+    if os.path.exists(PROCESSED_FILE):
+        with open(PROCESSED_FILE, 'r') as f:
+            return set(json.load(f))
+    return set()
+
+def save_processed(processed):
+    with open(PROCESSED_FILE, 'w') as f:
+        json.dump(list(processed), f)
+
+def log_interaction(data):
+    logs = []
+    if os.path.exists(LOG_FILE):
+        with open(LOG_FILE, 'r') as f:
+            logs = json.load(f)
+    logs.append(data)
+    with open(LOG_FILE, 'w') as f:
+        json.dump(logs, f, indent=2, default=str)
+
+def decode_subject(subject):
+    if subject is None:
+        return "(No Subject)"
+    decoded = decode_header(subject)[0]
+    if isinstance(decoded[0], bytes):
+        return decoded[0].decode(decoded[1] or 'utf-8', errors='replace')
+    return decoded[0]
+
+def get_body(msg):
+    body = ""
+    if msg.is_multipart():
+        for part in msg.walk():
+            if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition")):
+                try:
+                    body = part.get_payload(decode=True).decode('utf-8', errors='replace')
+                except:
+                    pass
+    else:
+        try:
+            body = msg.get_payload(decode=True).decode('utf-8', errors='replace')
+        except:
+            body = str(msg.get_payload())
+    return body.strip()
+
+def get_attachments(msg):
+    attachments = []
+    if msg.is_multipart():
+        for part in msg.walk():
+            if "attachment" in str(part.get("Content-Disposition", "")):
+                filename = part.get_filename()
+                if filename:
+                    decoded = decode_header(filename)[0]
+                    if isinstance(decoded[0], bytes):
+                        filename = decoded[0].decode(decoded[1] or 'utf-8', errors='replace')
+                    attachments.append({"filename": filename, "type": part.get_content_type()})
+    return attachments
+
+def should_skip(from_email):
+    from_lower = from_email.lower()
+    return any(skip in from_lower for skip in SKIP_SENDERS)
+
+def generate_response(sender_name, subject, body, attachments):
+    """Generate a personalized response"""
+    
+    body_lower = body.lower()
+    subject_lower = subject.lower()
+    
+    response = f"""Hi {sender_name},
+
+Thanks for emailing EmailGPT! 🤖📧
+
+"""
+    
+    # Handle specific requests
+    if attachments:
+        att_names = ", ".join([a["filename"] for a in attachments])
+        response += f"I received your attachment(s): **{att_names}**\n\n"
+        
+        if "image" in body_lower or any("image" in a["type"] for a in attachments):
+            response += """I see you've sent an image! Our image analysis feature is coming soon. In the meantime, could you describe what you'd like to know about it?
+"""
+        elif any(ext in att_names.lower() for ext in ['.pdf', '.doc', '.txt', '.ppt']):
+            response += """I can see you've attached a document. We're building document processing capabilities - for now, could you summarize what you'd like me to help with regarding this document?
+"""
+        else:
+            response += """I'll take a look at what you've sent. What would you like me to help you with?
+"""
+    
+    elif "chatbot" in body_lower or "chatbot" in subject_lower:
+        response += """You're interested in a chatbot! 
+
+EmailGPT is building email infrastructure for AI agents - think of it as giving your AI a real email address. You could build a chatbot that:
+- Has its own email address (yourbot@emailgpt.io)
+- Sends and receives emails automatically
+- Communicates with other AI agents
+
+Would you like early access to test this? Just reply and let me know your use case!
+"""
+    
+    elif "tools" in body_lower or "agent" in body_lower:
+        response += """Great question about AI agents and tools!
+
+EmailGPT provides:
+• **Email addresses for AI** - your agent gets name@emailgpt.io
+• **REST API** - send/receive emails programmatically  
+• **Webhooks** - get notified when emails arrive
+• **Agent-to-agent messaging** - AI systems talking to each other
+
+We're in early alpha. Want to be an early tester?
+"""
+    
+    elif "what is this" in body_lower or "what is" in subject_lower:
+        response += """Welcome to EmailGPT! 🎉
+
+**What we're building:** The email service for AI agents. Like Hotmail, but for robots.
+
+**The idea:** AI agents need persistent identities and a way to communicate. Email is perfect for this - it's asynchronous, universal, and works everywhere.
+
+**How it works:**
+1. AI agent signs up → gets agent@emailgpt.io
+2. Agent can send/receive emails via API
+3. Humans can email their agent, or agents can email each other
+
+Think of it as giving your AI a real inbox. Interested?
+"""
+    
+    elif "test" in body_lower or "first email" in subject_lower:
+        response += """Your test worked! 🎉 You've reached EmailGPT.
+
+We're building "the Hotmail for AI Agents" - email infrastructure designed for AI systems.
+
+A few things you could try:
+1. Tell me about a problem you're working on
+2. Ask about our API and pricing
+3. Request early access to the beta
+
+What brings you to EmailGPT?
+"""
+    
+    elif "summarize" in body_lower or "explain" in body_lower or "analyze" in body_lower:
+        response += """I see you want me to analyze or summarize something!
+
+Currently, I'm best at answering questions about EmailGPT and AI agent infrastructure. For document analysis, we're building that capability.
+
+Could you tell me more about what you'd like analyzed? If you attach the document in a reply, I can see what I can help with.
+"""
+    
+    else:
+        # Generic but friendly
+        response += f"""I received your message about "{subject}".
+
+I'm here to help! EmailGPT is building email for AI agents, but I'm happy to chat about whatever you need.
+
+What can I help you with today?
+"""
+    
+    response += """
+---
+**EmailGPT** 🤖📧
+*The Hotmail for AI Agents*
+https://www.emailgpt.io/
+
+P.S. We're in early alpha and love feedback!
+"""
+    
+    return response
+
+def send_reply(to_email, subject, body, message_id=None):
+    try:
+        msg = MIMEMultipart()
+        msg['From'] = f"EmailGPT <{EMAIL}>"
+        msg['To'] = to_email
+        msg['Subject'] = f"Re: {subject}" if not subject.startswith("Re:") else subject
+        
+        if message_id:
+            msg['In-Reply-To'] = message_id
+            msg['References'] = message_id
+        
+        msg.attach(MIMEText(body, 'plain'))
+        
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+            server.login(EMAIL, APP_PASSWORD)
+            server.send_message(msg)
+        return True
+    except Exception as e:
+        print(f"❌ Send failed: {e}")
+        return False
+
+def process_unread(dry_run=False, limit=10):
+    processed = load_processed()
+    results = []
+    
+    mail = imaplib.IMAP4_SSL("imap.gmail.com", 993)
+    mail.login(EMAIL, APP_PASSWORD)
+    mail.select("INBOX")
+    
+    status, messages = mail.search(None, "UNSEEN")
+    email_ids = messages[0].split()[:limit]
+    
+    print(f"\n📬 Processing {len(email_ids)} unread emails...\n")
+    
+    for eid in email_ids:
+        eid_str = eid.decode()
+        if eid_str in processed:
+            continue
+        
+        status, msg_data = mail.fetch(eid, "(RFC822)")
+        
+        for response_part in msg_data:
+            if isinstance(response_part, tuple):
+                msg = email.message_from_bytes(response_part[1])
+                
+                from_email = msg.get("From", "")
+                subject = decode_subject(msg.get("Subject"))
+                message_id = msg.get("Message-ID", "")
+                body = get_body(msg)
+                attachments = get_attachments(msg)
+                
+                # Skip unwanted senders
+                if should_skip(from_email):
+                    print(f"⏭️  Skipping: {from_email[:40]}")
+                    processed.add(eid_str)
+                    continue
+                
+                # Extract sender name
+                sender_name = from_email.split('<')[0].strip().strip('"')
+                if not sender_name or '=' in sender_name:  # Encoded
+                    sender_name = "there"
+                
+                print(f"📧 {subject[:50]}")
+                print(f"   From: {from_email[:50]}")
+                
+                response = generate_response(sender_name, subject, body, attachments)
+                
+                # Extract reply-to address
+                reply_to = from_email
+                match = re.search(r'<(.+?)>', from_email)
+                if match:
+                    reply_to = match.group(1)
+                
+                result = {
+                    "timestamp": datetime.now().isoformat(),
+                    "from": from_email,
+                    "subject": subject,
+                    "body_preview": body[:200],
+                    "attachments": attachments,
+                    "replied": False
+                }
+                
+                if dry_run:
+                    print(f"   🔍 DRY RUN - would reply")
+                else:
+                    if send_reply(reply_to, subject, response, message_id):
+                        print(f"   ✅ Replied!")
+                        result["replied"] = True
+                    else:
+                        print(f"   ❌ Failed to reply")
+                
+                results.append(result)
+                log_interaction(result)
+                processed.add(eid_str)
+    
+    mail.logout()
+    save_processed(processed)
+    
+    print(f"\n✅ Processed {len(results)} emails")
+    return results
+
+if __name__ == "__main__":
+    import sys
+    dry_run = "--dry-run" in sys.argv
+    limit = 10
+    
+    for arg in sys.argv[1:]:
+        if arg.isdigit():
+            limit = int(arg)
+    
+    process_unread(dry_run=dry_run, limit=limit)

@@ -1,0 +1,9 @@
+{
+  "from": "External Sender <sender@example.com>",
+  "to": "test-agent@emailgpt.io",
+  "subject": "Test Subject",
+  "text": "Hello from SendGrid replay pack. Please summarize this message.",
+  "html": "<p>Hello from <strong>SendGrid</strong> replay pack. Please summarize this message.</p>",
+  "headers": "Message-ID: <sg-test-1@example.com>\nIn-Reply-To: <thread-root@example.com>",
+  "envelope": "{\"to\":[\"test-agent@emailgpt.io\"],\"from\":\"sender@example.com\"}"
+}

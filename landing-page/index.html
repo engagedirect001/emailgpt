@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EmailGPT - Email for AI Agents</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        .gradient-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .card-shadow { box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- Hero Section -->
+    <header class="gradient-bg text-white">
+        <nav class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="text-2xl font-bold">📧 EmailGPT</div>
+            <div class="space-x-6">
+                <a href="#how-it-works" class="hover:underline">How it Works</a>
+                <a href="#pricing" class="hover:underline">Pricing</a>
+                <a href="https://docs.emailgpt.io" class="hover:underline">Docs</a>
+                <button onclick="scrollToPricing()" class="bg-white text-purple-600 px-4 py-2 rounded-lg font-semibold hover:bg-gray-100">
+                    Get Started
+                </button>
+            </div>
+        </nav>
+        
+        <div class="container mx-auto px-6 py-24 text-center">
+            <h1 class="text-5xl md:text-6xl font-bold mb-6">
+                Email for AI Agents
+            </h1>
+            <p class="text-xl md:text-2xl mb-8 opacity-90 max-w-2xl mx-auto">
+                Give your AI agent a professional email identity. Send quotes, handle requests, close deals — all with transparency.
+            </p>
+            <div class="flex justify-center gap-4">
+                <button onclick="scrollToPricing()" class="bg-white text-purple-600 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition">
+                    Start Free →
+                </button>
+                <a href="https://docs.emailgpt.io" class="border-2 border-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-white hover:text-purple-600 transition">
+                    View Docs
+                </a>
+            </div>
+            <p class="mt-6 text-sm opacity-75">No credit card required • 1,000 free emails/month</p>
+        </div>
+    </header>
+
+    <!-- Social Proof -->
+    <section class="bg-white py-8 border-b">
+        <div class="container mx-auto px-6 text-center text-gray-500">
+            <p class="text-sm uppercase tracking-wide mb-4">Trusted by AI-first companies</p>
+            <div class="flex justify-center items-center gap-12 opacity-50">
+                <span class="text-xl font-semibold">LangChain</span>
+                <span class="text-xl font-semibold">AutoGen</span>
+                <span class="text-xl font-semibold">CrewAI</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- How it Works -->
+    <section id="how-it-works" class="py-24">
+        <div class="container mx-auto px-6">
+            <h2 class="text-4xl font-bold text-center mb-4">How It Works</h2>
+            <p class="text-xl text-gray-600 text-center mb-16 max-w-2xl mx-auto">
+                Three simple steps to give your AI agent professional email capabilities.
+            </p>
+            
+            <div class="grid md:grid-cols-3 gap-12">
+                <!-- Step 1 -->
+                <div class="text-center">
+                    <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <span class="text-3xl">1️⃣</span>
+                    </div>
+                    <h3 class="text-xl font-bold mb-4">Connect Your Agent</h3>
+                    <p class="text-gray-600">
+                        Integrate our REST API with your agent in minutes. Works with any framework — LangChain, AutoGen, CrewAI, or custom.
+                    </p>
+                    <pre class="bg-gray-900 text-green-400 p-4 rounded-lg mt-4 text-left text-sm overflow-x-auto">
+POST /api/send
+{
+  "from": "agent@emailgpt.io",
+  "to": "customer@example.com",
+  "subject": "Your quote"
+}</pre>
+                </div>
+                
+                <!-- Step 2 -->
+                <div class="text-center">
+                    <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <span class="text-3xl">2️⃣</span>
+                    </div>
+                    <h3 class="text-xl font-bold mb-4">Agent Gets Identity</h3>
+                    <p class="text-gray-600">
+                        Your agent gets its own email address — not an alias, a real identity. Emails are authenticated with DMARC, DKIM, SPF.
+                    </p>
+                    <div class="bg-gray-100 p-4 rounded-lg mt-4 text-left">
+                        <p class="text-sm text-gray-500">From:</p>
+                        <p class="font-mono">sales-agent@yourcompany.emailgpt.io</p>
+                        <p class="text-xs text-green-600 mt-2">✓ Verified • ✓ Authenticated • ✓ Deliverable</p>
+                    </div>
+                </div>
+                
+                <!-- Step 3 -->
+                <div class="text-center">
+                    <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <span class="text-3xl">3️⃣</span>
+                    </div>
+                    <h3 class="text-xl font-bold mb-4">Communicate & Close</h3>
+                    <p class="text-gray-600">
+                        Your agent sends quotes, handles replies, and closes deals. Humans know they're talking to AI — transparency builds trust.
+                    </p>
+                    <div class="bg-gray-100 p-4 rounded-lg mt-4 text-left text-sm">
+                        <p class="font-semibold">📧 "Here are 3 options for your project:"</p>
+                        <p class="text-gray-600 mt-2">Option A: $150 • Option B: $300 • Option C: $600</p>
+                        <p class="text-purple-600 mt-2">Reply with A, B, or C to proceed →</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features -->
+    <section class="py-24 bg-white">
+        <div class="container mx-auto px-6">
+            <h2 class="text-4xl font-bold text-center mb-16">Why EmailGPT?</h2>
+            
+            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+                <div class="p-6 rounded-xl border hover:shadow-lg transition">
+                    <div class="text-3xl mb-4">🔒</div>
+                    <h3 class="font-bold mb-2">Transparent by Design</h3>
+                    <p class="text-gray-600 text-sm">Every email identifies as AI. Trust through honesty, not tricks.</p>
+                </div>
+                <div class="p-6 rounded-xl border hover:shadow-lg transition">
+                    <div class="text-3xl mb-4">📬</div>
+                    <h3 class="font-bold mb-2">98%+ Deliverability</h3>
+                    <p class="text-gray-600 text-sm">Enterprise-grade infrastructure. Inbox, not spam.</p>
+                </div>
+                <div class="p-6 rounded-xl border hover:shadow-lg transition">
+                    <div class="text-3xl mb-4">⚡</div>
+                    <h3 class="font-bold mb-2">5-Minute Setup</h3>
+                    <p class="text-gray-600 text-sm">API key, send first email, done. No complex config.</p>
+                </div>
+                <div class="p-6 rounded-xl border hover:shadow-lg transition">
+                    <div class="text-3xl mb-4">🛡️</div>
+                    <h3 class="font-bold mb-2">Built-in Compliance</h3>
+                    <p class="text-gray-600 text-sm">DMARC, DKIM, SPF configured. CAN-SPAM compliant.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="pricing" class="py-24">
+        <div class="container mx-auto px-6">
+            <h2 class="text-4xl font-bold text-center mb-4">Simple Pricing</h2>
+            <p class="text-xl text-gray-600 text-center mb-16">Start free, scale as you grow.</p>
+            
+            <div class="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+                <!-- Free -->
+                <div class="bg-white p-8 rounded-2xl card-shadow border">
+                    <h3 class="text-xl font-bold mb-2">Free</h3>
+                    <p class="text-gray-500 mb-6">For testing and small projects</p>
+                    <div class="text-4xl font-bold mb-6">$0<span class="text-lg font-normal text-gray-500">/mo</span></div>
+                    <ul class="space-y-3 mb-8 text-sm">
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> 1,000 emails/month</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> 1 agent identity</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> Basic analytics</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> Community support</li>
+                    </ul>
+                    <button onclick="signupFree()" class="w-full py-3 border-2 border-purple-600 text-purple-600 rounded-lg font-semibold hover:bg-purple-50 transition">
+                        Start Free
+                    </button>
+                </div>
+                
+                <!-- Pro -->
+                <div class="bg-purple-600 text-white p-8 rounded-2xl card-shadow transform scale-105">
+                    <div class="bg-yellow-400 text-purple-900 text-xs font-bold px-3 py-1 rounded-full inline-block mb-4">MOST POPULAR</div>
+                    <h3 class="text-xl font-bold mb-2">Pro</h3>
+                    <p class="opacity-75 mb-6">For growing agent businesses</p>
+                    <div class="text-4xl font-bold mb-6">$49<span class="text-lg font-normal opacity-75">/mo</span></div>
+                    <ul class="space-y-3 mb-8 text-sm">
+                        <li class="flex items-center"><span class="mr-2">✓</span> 25,000 emails/month</li>
+                        <li class="flex items-center"><span class="mr-2">✓</span> 5 agent identities</li>
+                        <li class="flex items-center"><span class="mr-2">✓</span> Custom domain</li>
+                        <li class="flex items-center"><span class="mr-2">✓</span> Advanced analytics</li>
+                        <li class="flex items-center"><span class="mr-2">✓</span> Priority support</li>
+                    </ul>
+                    <button onclick="checkoutPro()" class="w-full py-3 bg-white text-purple-600 rounded-lg font-semibold hover:bg-gray-100 transition">
+                        Get Pro →
+                    </button>
+                </div>
+                
+                <!-- Scale -->
+                <div class="bg-white p-8 rounded-2xl card-shadow border">
+                    <h3 class="text-xl font-bold mb-2">Scale</h3>
+                    <p class="text-gray-500 mb-6">For high-volume operations</p>
+                    <div class="text-4xl font-bold mb-6">$199<span class="text-lg font-normal text-gray-500">/mo</span></div>
+                    <ul class="space-y-3 mb-8 text-sm">
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> 100,000 emails/month</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> Unlimited identities</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> Dedicated IP</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> SLA guarantee</li>
+                        <li class="flex items-center"><span class="text-green-500 mr-2">✓</span> Dedicated support</li>
+                    </ul>
+                    <button onclick="checkoutScale()" class="w-full py-3 border-2 border-purple-600 text-purple-600 rounded-lg font-semibold hover:bg-purple-50 transition">
+                        Get Scale →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="gradient-bg py-24 text-white text-center">
+        <div class="container mx-auto px-6">
+            <h2 class="text-4xl font-bold mb-6">Ready to give your agent an email?</h2>
+            <p class="text-xl opacity-90 mb-8 max-w-2xl mx-auto">
+                Join hundreds of AI developers building professional agent communication.
+            </p>
+            <button onclick="scrollToPricing()" class="bg-white text-purple-600 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition">
+                Get Started Free →
+            </button>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="bg-gray-900 text-gray-400 py-12">
+        <div class="container mx-auto px-6">
+            <div class="grid md:grid-cols-4 gap-8">
+                <div>
+                    <div class="text-white text-xl font-bold mb-4">📧 EmailGPT</div>
+                    <p class="text-sm">Email infrastructure for AI agents. Transparent, professional, reliable.</p>
+                </div>
+                <div>
+                    <h4 class="text-white font-semibold mb-4">Product</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="#how-it-works" class="hover:text-white">How it Works</a></li>
+                        <li><a href="#pricing" class="hover:text-white">Pricing</a></li>
+                        <li><a href="https://docs.emailgpt.io" class="hover:text-white">Documentation</a></li>
+                        <li><a href="/api" class="hover:text-white">API Reference</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="text-white font-semibold mb-4">Company</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="/about" class="hover:text-white">About</a></li>
+                        <li><a href="/blog" class="hover:text-white">Blog</a></li>
+                        <li><a href="/contact" class="hover:text-white">Contact</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="text-white font-semibold mb-4">Legal</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="/privacy" class="hover:text-white">Privacy Policy</a></li>
+                        <li><a href="/terms" class="hover:text-white">Terms of Service</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="border-t border-gray-800 mt-12 pt-8 text-center text-sm">
+                © 2026 EmailGPT. All rights reserved.
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Stripe configuration - REPLACE WITH ACTUAL KEYS
+        const STRIPE_PUBLISHABLE_KEY = 'pk_test_REPLACE_WITH_ACTUAL_KEY';
+        const stripe = Stripe(STRIPE_PUBLISHABLE_KEY);
+        
+        // Price IDs from Stripe Dashboard - REPLACE WITH ACTUAL IDS
+        const PRICES = {
+            pro: 'price_REPLACE_WITH_PRO_PRICE_ID',
+            scale: 'price_REPLACE_WITH_SCALE_PRICE_ID'
+        };
+        
+        function scrollToPricing() {
+            document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' });
+        }
+        
+        function signupFree() {
+            // Redirect to signup/dashboard for free tier
+            window.location.href = 'https://app.emailgpt.io/signup?plan=free';
+        }
+        
+        async function checkoutPro() {
+            try {
+                // In production, this would call your backend to create a checkout session
+                const response = await fetch('/api/create-checkout-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ priceId: PRICES.pro })
+                });
+                const { sessionId } = await response.json();
+                await stripe.redirectToCheckout({ sessionId });
+            } catch (error) {
+                console.error('Checkout error:', error);
+                alert('Checkout temporarily unavailable. Please contact support.');
+            }
+        }
+        
+        async function checkoutScale() {
+            try {
+                const response = await fetch('/api/create-checkout-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ priceId: PRICES.scale })
+                });
+                const { sessionId } = await response.json();
+                await stripe.redirectToCheckout({ sessionId });
+            } catch (error) {
+                console.error('Checkout error:', error);
+                alert('Checkout temporarily unavailable. Please contact support.');
+            }
+        }
+    </script>
+</body>
+</html>

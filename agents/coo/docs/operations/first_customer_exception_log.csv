@@ -1,0 +1,2 @@
+Exception ID,Opened At,Account ID,Customer Name,Task ID,Category,Severity,Current Owner,Customer Impact,Financial Impact,Milestone at Risk,Next Action,Next Action Due,Status,Escalation Rule,Escalate To,Resolution Summary,Notes
+EXC-YYYYMMDD-001,,,,,Missing asset,Low,,Low,None,,Clarify missing input,,Open,If no response by due time escalate,CRO,,

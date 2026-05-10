@@ -1,0 +1,9 @@
+timestamp=1714720001
+token=test-token-456
+signature=REPLACE_WITH_VALID_SIGNATURE_IF_MAILGUN_VERIFICATION_ENABLED
+sender=External Sender <sender@example.com>
+recipient=missing-agent@emailgpt.io
+subject=Unknown Recipient Test
+body-plain=This should exercise the recipient-not-found path.
+body-html=<p>This should exercise the recipient-not-found path.</p>
+message-headers=[["Message-Id","<mg-test-unknown@example.com>"]]

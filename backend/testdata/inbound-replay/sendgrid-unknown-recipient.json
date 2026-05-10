@@ -1,0 +1,9 @@
+{
+  "from": "External Sender <sender@example.com>",
+  "to": "missing-agent@emailgpt.io",
+  "subject": "Unknown Recipient Test",
+  "text": "This should exercise the recipient-not-found path.",
+  "html": "<p>This should exercise the recipient-not-found path.</p>",
+  "headers": "Message-ID: <sg-test-unknown@example.com>",
+  "envelope": "{\"to\":[\"missing-agent@emailgpt.io\"],\"from\":\"sender@example.com\"}"
+}

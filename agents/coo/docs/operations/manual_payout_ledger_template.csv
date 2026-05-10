@@ -1,0 +1,2 @@
+Ledger ID,Task ID,Customer Name,Customer Email,Provider Name,Provider ID,Quote Amount,Currency,Payment Method,Auth Status,Auth Date,Capture Status,Capture Date,Gross Cash In,Platform Fee,Provider Gross Obligation,Hold Reason,Hold Until,Adjustment Type,Adjustment Amount,Net Provider Payout,Payout Status,Payout Batch ID,Payout Date,Reconciliation Status,Evidence Complete,Approval Owner,Notes
+LEDGER-YYYYMMDD-001,,,,,,0,USD,,Not started,,Pending,,0,0,0,None,,None,0,0,Pending,,,Unreviewed,No,,

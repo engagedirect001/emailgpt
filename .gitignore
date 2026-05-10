@@ -1,0 +1,43 @@
+# env and secrets
+.env
+.env.*
+!.env.example
+
+# dependencies and builds
+node_modules/
+backend/node_modules/
+dashboard/node_modules/
+landing-page/node_modules/
+backend/dist/
+dashboard/.next/
+landing-page/.next/
+
+# runtime / caches
+__pycache__/
+*.pyc
+.npm/
+.codex/
+.config/
+.local/
+.openclaw/
+state/
+memory/
+backend/backend.out
+backend/*.log
+gateway.log
+
+# generated / user data
+agents/user-*/
+dedicated_agent_map.json
+processed_emails*.json
+mailbox_daily_summary.json
+dedicated_agent_mail_log.json
+request_log.json
+email_log.json
+email_interactions.json
+tmp_*.pdf
+
+# OS/editor
+.DS_Store
+
+agents/ceo/
