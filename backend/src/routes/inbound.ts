@@ -1,14 +1,17 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { spawn } from 'child_process';
 import { v4 as uuidv4 } from 'uuid';
-import { query, queryOne } from '../db';
+import { pool, query, queryOne } from '../db';
 import { Agent, Email, Webhook } from '../types';
 import crypto from 'crypto';
+import multer from 'multer';
 
 const router = Router();
 const SUPPORTED_DOMAINS = ['emailgpt.io', 'hireagentops.com'];
 const RESEND_EVENT_PATH = process.env.RESEND_EVENT_PATH || '/root/emailgpt-openclaw/state/resend_inbound_events.json';
+const resendUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 20 } });
 
 function ensureEventStore() {
   const dir = path.dirname(RESEND_EVENT_PATH);
@@ -18,11 +21,179 @@ function ensureEventStore() {
   }
 }
 
-function appendResendEvent(event: any) {
+function withFileLock<T>(lockPath: string, fn: () => T): T {
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  const start = Date.now();
+  while (true) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx');
+      try {
+        return fn();
+      } finally {
+        fs.closeSync(fd);
+        fs.unlinkSync(lockPath);
+      }
+    } catch (error: any) {
+      if (error?.code !== 'EEXIST') throw error;
+      if (Date.now() - start > 5000) {
+        throw new Error(`Timed out waiting for lock ${lockPath}`);
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
+function appendResendEvent(event: any): { appended: boolean; queueLength: number } {
   ensureEventStore();
-  const current = JSON.parse(fs.readFileSync(RESEND_EVENT_PATH, 'utf8')) as any[];
-  current.push(event);
-  fs.writeFileSync(RESEND_EVENT_PATH, JSON.stringify(current, null, 2));
+  const lockPath = `${RESEND_EVENT_PATH}.lock`;
+  return withFileLock(lockPath, () => {
+    const current = JSON.parse(fs.readFileSync(RESEND_EVENT_PATH, 'utf8')) as any[];
+    const triggerKey = event?.emailId || event?.email_id || null;
+    if (triggerKey) {
+      const alreadyQueued = current.some((item) => (item?.emailId || item?.email_id || null) === triggerKey);
+      if (alreadyQueued) {
+        appendDebugLog({
+          message: 'backend:resend_route:skip_append_duplicate_email_id',
+          subject: event?.subject || null,
+          emailId: triggerKey,
+        });
+        return { appended: false, queueLength: current.length };
+      }
+    }
+    current.push(event);
+    fs.writeFileSync(RESEND_EVENT_PATH, JSON.stringify(current, null, 2));
+    return { appended: true, queueLength: current.length };
+  });
+}
+
+function shouldAppendLegacyResendQueue() {
+  const value = (process.env.RESEND_APPEND_JSON_FALLBACK || 'false').toLowerCase();
+  return value === '1' || value === 'true' || value === 'yes';
+}
+
+function appendDebugLog(record: any) {
+  const logPath = '/root/emailgpt-openclaw/dedicated_agent_mail_debug.log';
+  fs.appendFileSync(logPath, JSON.stringify({ ts: new Date().toISOString(), ...record }) + '\n');
+}
+
+async function enqueueInboundJob(job: {
+  provider: string;
+  providerEmailId: string | null;
+  senderEmail: string;
+  recipientEmail: string;
+  subject: string;
+  payload: any;
+}) {
+  const result = await pool.query(
+    `INSERT INTO inbound_jobs (
+       provider,
+       provider_email_id,
+       sender_email,
+       recipient_email,
+       subject,
+       status,
+       payload
+     )
+     VALUES ($1, $2, $3, $4, $5, 'queued', $6)
+     ON CONFLICT (provider, provider_email_id)
+     WHERE provider_email_id IS NOT NULL
+     DO UPDATE SET
+       sender_email = EXCLUDED.sender_email,
+       recipient_email = EXCLUDED.recipient_email,
+       subject = EXCLUDED.subject,
+       payload = EXCLUDED.payload,
+       updated_at = NOW()
+     RETURNING id, status, provider_email_id`,
+    [
+      job.provider,
+      job.providerEmailId,
+      job.senderEmail,
+      job.recipientEmail,
+      job.subject,
+      job.payload,
+    ]
+  );
+  return result.rows[0];
+}
+
+function triggerImmediateResendProcessing(eventMeta?: { subject?: string; fromEmail?: string; toEmail?: string }) {
+  const mode = (process.env.RESEND_IMMEDIATE_TRIGGER_MODE || 'host-script').toLowerCase();
+
+  if (mode === 'disabled' || mode === 'off' || mode === 'false' || mode === '0') {
+    appendDebugLog({
+      message: 'backend:trigger_immediate_resend_processing:skipped_disabled',
+      subject: eventMeta?.subject || null,
+      from: eventMeta?.fromEmail || null,
+      to: eventMeta?.toEmail || null,
+      mode,
+    });
+    return;
+  }
+
+  appendDebugLog({
+    message: 'backend:trigger_immediate_resend_processing:before_spawn',
+    subject: eventMeta?.subject || null,
+    from: eventMeta?.fromEmail || null,
+    to: eventMeta?.toEmail || null,
+    mode,
+  });
+
+  try {
+    if (mode === 'host-script') {
+      const requestPath = '/root/emailgpt-openclaw/state/resend_host_trigger.requested';
+      fs.mkdirSync(path.dirname(requestPath), { recursive: true });
+      fs.writeFileSync(requestPath, `${new Date().toISOString()}\n`);
+      appendDebugLog({
+        message: 'backend:trigger_immediate_resend_processing:request_written',
+        subject: eventMeta?.subject || null,
+        from: eventMeta?.fromEmail || null,
+        to: eventMeta?.toEmail || null,
+        mode,
+        requestPath,
+      });
+      return;
+    }
+
+    const logPath = '/root/emailgpt-openclaw/state/resend_trigger_runner.log';
+    const shellCmd = `python3 /root/emailgpt-openclaw/dedicated_agent_mail_router.py resend-only >> ${logPath} 2>&1`;
+    const child = spawn('sh', ['-lc', shellCmd], {
+      cwd: '/root/emailgpt-openclaw',
+      detached: true,
+      stdio: 'ignore',
+    });
+
+    child.on('error', (error) => {
+      appendDebugLog({
+        message: 'backend:trigger_immediate_resend_processing:spawn_error',
+        subject: eventMeta?.subject || null,
+        from: eventMeta?.fromEmail || null,
+        to: eventMeta?.toEmail || null,
+        error: String(error),
+        mode,
+      });
+    });
+
+    appendDebugLog({
+      message: 'backend:trigger_immediate_resend_processing:after_spawn',
+      pid: child.pid,
+      subject: eventMeta?.subject || null,
+      from: eventMeta?.fromEmail || null,
+      to: eventMeta?.toEmail || null,
+      logPath,
+      mode,
+    });
+
+    child.unref();
+  } catch (error) {
+    appendDebugLog({
+      message: 'backend:trigger_immediate_resend_processing:spawn_throw',
+      subject: eventMeta?.subject || null,
+      from: eventMeta?.fromEmail || null,
+      to: eventMeta?.toEmail || null,
+      error: String(error),
+      mode,
+    });
+  }
 }
 
 function firstString(...values: any[]): string | null {
@@ -35,8 +206,106 @@ function firstString(...values: any[]): string | null {
   return null;
 }
 
+function stripHtml(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\r/g, '')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function looksLikeGmailChromeText(text: string | null): boolean {
+  if (!text) return true;
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return true;
+
+  const weakSignals = [
+    /\[image:\s*attachments?\]/i,
+    /\bto\s+emailgpt\b/i,
+    /\bsend\b/i,
+    /\b\d{1,2}:\d{2}\s*(am|pm)\b/i,
+    /\b\(\d+\s+(minute|minutes|hour|hours|day|days)\s+ago\)\b/i,
+    /gmail-/i,
+  ];
+
+  const hitCount = weakSignals.filter((re) => re.test(normalized)).length;
+  const hasVeryLittleStructure = normalized.split(/\n|\.|\?|!/).filter(Boolean).length <= 2;
+
+  return hitCount >= 2 || (hitCount >= 1 && hasVeryLittleStructure);
+}
+
+function coerceBodyValue(value: any): any {
+  if (Array.isArray(value)) {
+    return value.length === 1 ? coerceBodyValue(value[0]) : value.map(coerceBodyValue);
+  }
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed) return value;
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return value;
+    }
+  }
+  return value;
+}
+
+function normalizeInboundBody(body: any): any {
+  if (!body || typeof body !== 'object') return body || {};
+  const normalized: any = {};
+  for (const [key, value] of Object.entries(body)) {
+    normalized[key] = coerceBodyValue(value);
+  }
+  return normalized;
+}
+
+function flattenAddressCandidates(value: any): string[] {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => flattenAddressCandidates(item));
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  if (typeof value === 'object') {
+    return [
+      ...flattenAddressCandidates(value.email),
+      ...flattenAddressCandidates(value.address),
+      ...flattenAddressCandidates(value.value),
+      ...flattenAddressCandidates(value.raw),
+      ...flattenAddressCandidates(value.text),
+      ...flattenAddressCandidates(value.name ? `${value.name} <${value.email || value.address || ''}>` : ''),
+    ];
+  }
+  return [];
+}
+
+function normalizeUploadedAttachments(files: Express.Multer.File[] = []) {
+  return files.map((file) => ({
+    filename: file.originalname,
+    content_type: file.mimetype,
+    size: file.size,
+    content: file.buffer.toString('base64'),
+    content_transfer_encoding: 'base64',
+  }));
+}
+
 function extractResendBody(payload: any): { textBody: string | null; htmlBody: string | null; debug: any } {
-  const textBody = firstString(
+  const rawTextBody = firstString(
     payload?.text,
     payload?.textBody,
     payload?.text_body,
@@ -66,16 +335,23 @@ function extractResendBody(payload: any): { textBody: string | null; htmlBody: s
     payload?.email?.html,
   );
 
+  const htmlTextFallback = htmlBody ? stripHtml(htmlBody) : null;
+  const textBody = rawTextBody || htmlTextFallback;
+
   return {
     textBody,
     htmlBody,
     debug: {
       topLevelKeys: Object.keys(payload || {}).slice(0, 50),
+      payloadSample: JSON.stringify(payload || {}).slice(0, 4000),
       hasMessageObject: !!payload?.message,
       hasContentObject: !!payload?.content,
       hasEmailObject: !!payload?.email,
+      rawTextLength: rawTextBody?.length || 0,
       textLength: textBody?.length || 0,
       htmlLength: htmlBody?.length || 0,
+      usedHtmlFallback: !rawTextBody && !!htmlTextFallback,
+      rawTextLooksLikeChrome: looksLikeGmailChromeText(rawTextBody),
     },
   };
 }
@@ -329,41 +605,90 @@ router.post('/mailgun', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/resend', async (req: Request, res: Response) => {
+router.post('/resend', resendUpload.any(), async (req: Request, res: Response) => {
   try {
-    const payload = req.body?.data || req.body;
+    const multipartFiles = ((req.files as Express.Multer.File[] | undefined) || []);
+    const rawBody = normalizeInboundBody(req.body || {});
+    const payload = normalizeInboundBody(rawBody?.data || rawBody);
     const fromEmail = extractEmail(payload?.from || payload?.from_email || payload?.message?.from || payload?.email?.from || '');
     const toHeader = payload?.to || payload?.recipient || payload?.to_email || payload?.message?.to || payload?.email?.to || '';
-    const toEmail = Array.isArray(toHeader) ? extractEmail(toHeader[0] || '') : extractEmail(toHeader);
+    const ccHeader = payload?.cc || payload?.cc_email || payload?.cc_emails || payload?.message?.cc || payload?.email?.cc || payload?.headers?.cc || payload?.message?.headers?.cc || payload?.email?.headers?.cc || [];
+    const toCandidates = flattenAddressCandidates(toHeader);
+    const ccCandidates = flattenAddressCandidates(ccHeader);
+    const toEmail = extractEmail(toCandidates[0] || (Array.isArray(toHeader) ? toHeader[0] || '' : toHeader));
+    const ccEmails = Array.from(new Set(ccCandidates.map((value) => extractEmail(String(value || ''))).filter(Boolean).filter((value) => value !== toEmail)));
     const subject = payload?.subject || payload?.message?.subject || payload?.email?.subject || '(no subject)';
     const { textBody, htmlBody, debug } = extractResendBody(payload);
     const headers = payload?.headers || payload?.message?.headers || payload?.email?.headers || null;
-    const attachments = payload?.attachments || payload?.message?.attachments || payload?.email?.attachments || [];
+    const attachments = payload?.attachments || payload?.message?.attachments || payload?.email?.attachments || normalizeUploadedAttachments(multipartFiles) || [];
 
-    appendResendEvent({
+    appendDebugLog({
+      message: 'backend:resend_route:start',
+      subject,
+      from: fromEmail,
+      to: toEmail,
+      cc: ccEmails,
+      rawTopLevelKeys: Object.keys(rawBody || {}).slice(0, 50),
+      payloadTopLevelKeys: Object.keys(payload || {}).slice(0, 50),
+      rawHasDataWrapper: !!rawBody?.data,
+      rawTextLength: typeof rawBody?.text === 'string' ? rawBody.text.length : 0,
+      payloadTextLength: typeof payload?.text === 'string' ? payload.text.length : 0,
+      extractedTextLength: textBody?.length || 0,
+      rawHtmlLength: typeof rawBody?.html === 'string' ? rawBody.html.length : 0,
+      payloadHtmlLength: typeof payload?.html === 'string' ? payload.html.length : 0,
+      extractedHtmlLength: htmlBody?.length || 0,
+      contentType: req.headers['content-type'] || null,
+      multipartFileCount: multipartFiles.length,
+      multipartFieldKeys: Object.keys(req.body || {}).slice(0, 50),
+    });
+
+    const emailId = payload?.email_id || payload?.emailId || payload?.id || null;
+    const eventRecord = {
       provider: 'resend',
       from: fromEmail,
       to: toEmail,
       subject,
+      emailId,
       text: textBody,
       html: htmlBody,
       headers,
       attachments,
+      cc: ccEmails,
       debug,
+      rawPayload: rawBody,
+      normalizedPayload: payload,
       receivedAt: new Date().toISOString(),
-    });
+    };
 
-    const result = await handleInboundEmail({
+    const appendResult = shouldAppendLegacyResendQueue()
+      ? appendResendEvent(eventRecord)
+      : { appended: false, queueLength: -1 };
+    const jobRecord = await enqueueInboundJob({
       provider: 'resend',
-      fromEmail,
-      toEmail,
+      providerEmailId: emailId,
+      senderEmail: fromEmail,
+      recipientEmail: toEmail,
       subject,
-      textBody,
-      htmlBody,
-      rawHeaders: headers,
+      payload: eventRecord,
     });
 
-    res.status(result.status).json(result.body);
+    appendDebugLog({ message: 'backend:resend_route:after_append', subject, from: fromEmail, to: toEmail, emailId, appendResult, jobRecord });
+
+    try {
+      triggerImmediateResendProcessing({ subject, fromEmail, toEmail });
+    } catch (error) {
+      appendDebugLog({ message: 'backend:trigger_immediate_resend_processing:error', subject, error: String(error) });
+      console.error('Failed to trigger immediate resend processing:', error);
+    }
+
+    res.status(202).json({
+      accepted: true,
+      provider: 'resend',
+      queued: true,
+      appended: appendResult.appended,
+      jobId: jobRecord?.id || null,
+      emailId,
+    });
   } catch (error) {
     console.error('Resend inbound error:', error);
     res.status(500).json({ error: 'Internal server error' });

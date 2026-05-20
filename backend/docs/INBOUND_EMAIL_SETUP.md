@@ -5,6 +5,8 @@
 Primary public domain: `hireagentops.com`
 Legacy internal domain: `emailgpt.io`
 
+Important: the inbound webhook target must point to the actual EmailGPT API host. At the moment, `hireagentops.com` is not the working API hostname for this deployment, so do not use it as the Resend webhook target unless DNS and nginx are explicitly configured for it.
+
 To receive emails at `*@hireagentops.com` or `*@emailgpt.io`, we need to:
 1. Configure MX records for the public domain
 2. Set up an email service to receive and forward
@@ -115,6 +117,12 @@ Check the backend logs for incoming webhook calls.
 - **Mailgun**: `POST /inbound/mailgun`
 - **SendGrid**: `POST /inbound/sendgrid`
 - **Resend**: `POST /inbound/resend`
+
+For this deployment, the currently working public API host is the nginx-backed host on this server, for example:
+- `https://api.76.13.102.74.nip.io/inbound/resend`
+- or `http://api.76.13.102.74.sslip.io/inbound/resend`
+
+Do not point Resend at `https://hireagentops.com/inbound/resend` unless that domain is moved to this server and given a matching nginx vhost.
 
 All endpoints:
 - Parse the incoming email

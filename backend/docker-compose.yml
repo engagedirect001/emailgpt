@@ -7,9 +7,12 @@ services:
       - "3000:3000"
     volumes:
       - /root/emailgpt-openclaw/state:/root/emailgpt-openclaw/state
+      - /root/emailgpt-openclaw:/root/emailgpt-openclaw
+      - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - NODE_ENV=development
       - DATABASE_URL=postgresql://emailgpt:emailgpt@db:5432/emailgpt
+      - RESEND_IMMEDIATE_TRIGGER_MODE=host-script
     depends_on:
       db:
         condition: service_healthy
